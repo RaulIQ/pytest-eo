@@ -26,7 +26,7 @@ def test_passes_every_tool_on_tidy_code(pytester: pytest.Pytester) -> None:
         '"""A tidy package."""\n'
         "\n"
         "\n"
-        "def double(number: int) -> int:\n"
+        "def main(number: int) -> int:\n"
         '    """Return twice the number."""\n'
         "    return number * 2\n",
     ).runpytest_subprocess("--eo")
@@ -496,4 +496,193 @@ def test_reports_a_file_that_isnt_utf8(pytester: pytest.Pytester) -> None:
         pytester.runpytest_subprocess("--eo").stdout.str(),
         contains_string("'utf-8' codec can't decode byte 0xe9"),
         "a file that isnt utf-8 doesnt fail the suppression check loudly",
+    )
+
+
+def test_reports_a_module_function_at_its_definition(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        '"""Coordinate transformations."""\n\n\n'
+        "def forward(offset: float, point: float) -> float:\n"
+        '    """Translate a position along one axis."""\n'
+        "    return offset + point\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        result.stdout.str(),
+        contains_string(
+            'tidy/box.py:4:1: [flake8:ENC200] module-level function "forward" '
+            "must belong to an object",
+        ),
+        "a module function isnt reported at its definition",
+    )
+
+
+def test_reports_a_nested_coroutine_without_captures(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        "def main():\n    async def pulse():\n        return 17\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        result.stdout.str(),
+        contains_string("tidy/box.py:2:5: [flake8:ENC201]"),
+        "a nested coroutine without captures doesnt fail the gate",
+    )
+
+
+def findings(gate: pytest.Pytester, *codes: str) -> tuple[str, ...]:
+    result = gate.runpytest_subprocess("--eo", "-rN")
+    return tuple(
+        line.partition("box.py:")[2].partition("]")[0] + "]"
+        for line in result.stdout.lines
+        if "box.py:" in line and any(f":{code}]" in line for code in codes)
+    )
+
+
+def test_reports_captures_and_nonlocal_writes(
+    pytester: pytest.Pytester,
+) -> None:
+    gate = project(
+        pytester,
+        "def main(step):\n"
+        "    total = 0\n"
+        "    def tick():\n"
+        "        nonlocal total\n"
+        "        total += 1\n"
+        "    return lambda: step\n",
+    )
+    assert_that(
+        findings(gate, "ENC201", "ENC202", "ENC204"),
+        equal_to(
+            (
+                "3:5: [flake8:ENC201]",
+                "3:5: [flake8:ENC202]",
+                "4:9: [flake8:ENC204]",
+                "6:12: [flake8:ENC202]",
+            )
+        ),
+        "closures and nonlocal writes arent reported",
+    )
+
+
+def test_reports_globals_that_ruff_misses_only_once(
+    pytester: pytest.Pytester,
+) -> None:
+    gate = project(
+        pytester,
+        "def main():\n"
+        "    global step\n"
+        "    for step in range(3):\n"
+        "        pass\n"
+        "    global total\n"
+        "    total = 19\n",
+    )
+    assert_that(
+        findings(gate, "PLW0603", "ENC203"),
+        equal_to(("5:12: [ruff:PLW0603]", "2:5: [flake8:ENC203]")),
+        "global declarations arent divided between flake8 and ruff",
+    )
+
+
+def test_rejects_mutable_fields_and_queries_that_mutate(
+    pytester: pytest.Pytester,
+) -> None:
+    gate = project(
+        pytester,
+        "from dataclasses import dataclass\n\n"
+        "@dataclass(frozen=True)\n"
+        "class Pile:\n"
+        "    _items: list[int]\n"
+        "    _pairs: tuple[int, dict[str, int]]\n"
+        "    _fixed: tuple[int, ...]\n"
+        "    def take(self):\n"
+        "        return self._items.pop()\n"
+        "    def more(self):\n"
+        "        return Pile([1], self._pairs, self._fixed + (7,))\n"
+        "    def clear(self) -> None:\n"
+        "        self._items.clear()\n",
+    )
+    assert_that(
+        findings(gate, "ENC300", "ENC301"),
+        equal_to(
+            (
+                "5:5: [flake8:ENC300]",
+                "6:5: [flake8:ENC300]",
+                "8:5: [flake8:ENC301]",
+            ),
+        ),
+        "mutable fields and a destructive query arent reported separately",
+    )
+
+
+def test_rejects_none_in_arguments_and_results(
+    pytester: pytest.Pytester,
+) -> None:
+    gate = project(
+        pytester,
+        "from typing import Optional\n"
+        "async def main(\n"
+        "    size: int | None,\n"
+        "    step: int = None,\n"
+        ") -> Optional[int]:\n"
+        "    send(None, tag=None)\n"
+        "    return None\n"
+        "def pytest_configure(config: object) -> None:\n"
+        "    return\n",
+    )
+    assert_that(
+        findings(gate, "ENC400", "ENC401"),
+        equal_to(
+            (
+                "3:11: [flake8:ENC400]",
+                "4:17: [flake8:ENC400]",
+                "5:6: [flake8:ENC401]",
+                "6:10: [flake8:ENC400]",
+                "6:20: [flake8:ENC400]",
+                "7:12: [flake8:ENC401]",
+            ),
+        ),
+        "None arguments and results arent reported at their expressions",
+    )
+
+
+def test_reports_nonlocal_even_when_the_name_is_unbound(
+    pytester: pytest.Pytester,
+) -> None:
+    gate = project(
+        pytester,
+        "def main():\n    nonlocal missing\n    send(None)\n",
+    )
+    assert_that(
+        findings(gate, "ENC204", "ENC400"),
+        equal_to(("2:5: [flake8:ENC204]", "3:10: [flake8:ENC400]")),
+        "diagnostics arent preserved for an unbound nonlocal",
+    )
+
+
+def test_accepts_pytest_callbacks_and_a_lambda_without_captures(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        '"""A pytest plugin."""\n\n'
+        "import pytest\n\n\n"
+        "@pytest.fixture\n"
+        "def scores() -> tuple[int, ...]:\n"
+        '    """Provide some scores."""\n'
+        "    return (3, 5, 1)\n\n\n"
+        "def pytest_addoption(parser: pytest.Parser) -> None:\n"
+        '    """Register a switch."""\n'
+        '    parser.addoption("--tally", action="store_true")\n\n\n'
+        "def main() -> int:\n"
+        '    """Find the smallest score by magnitude."""\n'
+        "    return min((3, -5, 1), key=lambda score: score * score)\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        result.parseoutcomes(),
+        equal_to({"passed": 5}),
+        "valid callbacks and a lambda without captures dont pass every tool",
     )

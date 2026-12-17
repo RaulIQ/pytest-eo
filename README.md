@@ -5,7 +5,8 @@
 `pytest --eo` is a strict quality gate in the spirit of
 [Qulice](https://github.com/yegor256/qulice), built from ready-made tools.
 The plugin runs the tools, reads their reports, and shows each tool as a
-separate test; its own rules cover only tests and suppressions.
+separate test. The package adds its own checks for production code, tests
+and suppressions.
 
 | Test              | Tool                                           |
 |-------------------|------------------------------------------------|
@@ -58,6 +59,49 @@ More rules of its own cover every file, tests or not:
 | `BOD100` | a function body holds no blank lines, except around a nested `def` or `class` |
 | `BOD200` | a function body holds no comments, except suppressions |
 | `NST100` | an expression nests at most `max-call-depth` calls inside each other, 6 by default |
+
+The following rules apply to production modules. They skip paths under
+`tests/`, files named `test_*.py` or `*_test.py`, and `conftest.py`.
+
+| Code     | Rule                                                     |
+|----------|----------------------------------------------------------|
+| `ENC200` | module-level functions must belong to an object |
+| `ENC201` | no nested function definitions, even without captures |
+| `ENC202` | no functions or lambdas that capture an enclosing function's locals |
+| `ENC203` | no `global` declarations left uncovered by Ruff's `PLW0603` |
+| `ENC204` | no `nonlocal` declarations |
+| `ENC300` | fields must not hold known mutable containers |
+| `ENC301` | a method that changes its own state must not return data |
+| `ENC400` | no `None` arguments, defaults or nullable parameter types |
+| `ENC401` | no explicit `None` results or nullable return types |
+
+The function rules cover `def` and `async def`. At module level, `main`, pytest hooks
+named `pytest_*` and fixtures decorated with `@pytest.fixture` or `@fixture`
+(with or without arguments) may stand alone. Their bodies are still checked.
+Python's symbol table distinguishes captures (including reads) from globals,
+shadowing parameters and default arguments. A nested function can break both
+`ENC201` and `ENC202`. Ruff handles direct global updates. `ENC203` also covers
+read-only declarations and indirect bindings such as loop targets.
+
+A frozen dataclass can still hold a mutable value. `ENC300` checks field
+annotations, direct initializers and constructor assignments for `list`,
+`dict`, `set` and `deque`, including nested types and tuple elements.
+For example, `tuple[int, ...]` passes and `tuple[int, list[str]]` fails.
+
+`ENC301` checks the whole method for writes to the receiver and common
+container operations such as `append`, `update` and `pop`. It rejects
+`return self._items.pop()` and allows a query that builds a new immutable
+object without changing the original. It does not distinguish execution
+paths. Review aliases, custom containers, side effects in other calls and
+method names by hand.
+
+`ENC400` checks positional and keyword arguments at the call site and in
+signatures. Both rules recognize `Optional[T]`, `Union[T, None]` and
+`T | None`, including quoted annotations. A command may declare `-> None`
+and use a bare `return`. An explicit `return None` fails. These checks do
+not trace values through variables, type aliases or other functions.
+A required third-party signature can use a reasoned one-line suppression,
+as in `EoItem.repr_failure` for pytest's `style=None` default.
 
 As in Qulice, which rejects plain JUnit assertions, a test asserts through a
 Hamcrest matcher, never through a plain `assert`; ruff's `S101` stays on in

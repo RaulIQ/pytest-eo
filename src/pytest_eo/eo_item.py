@@ -30,7 +30,7 @@ class EoItem(pytest.Item):  # noqa: PEO200 - pytest.Item is mutable by design
     def repr_failure(
         self,
         excinfo: pytest.ExceptionInfo[BaseException],
-        style: object = None,
+        style: object = None,  # noqa: ENC400 - pytest requires this default
     ) -> str:
         """Let the error show itself instead of a Python traceback."""
         return str(excinfo.value)
