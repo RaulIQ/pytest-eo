@@ -16,6 +16,7 @@ def test_reports_every_class_beyond_the_limit_where_it_starts() -> None:
                     "class Lair:\n    wolf: int\n    cub: int\n",
                 ),
                 "src/den.py",
+                (),
             ).run()
         ),
         equal_to(((5, "ENC100"),)),
@@ -36,6 +37,7 @@ def test_keeps_test_support_outside_production_rules() -> None:
             for problem in Encapsulation(
                 ast.parse("def den(): pass"),
                 path,
+                ("def den(): pass",),
             ).run()
         ),
         equal_to(()),

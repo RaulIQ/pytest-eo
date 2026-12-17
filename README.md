@@ -67,10 +67,17 @@ The following rules apply to production modules. They skip paths under
 |----------|----------------------------------------------------------|
 | `ENC200` | module-level functions must belong to an object |
 | `ENC201` | no nested function definitions, even without captures |
+| `ENC202` | no functions or lambdas that capture an enclosing function's locals |
+| `ENC203` | no `global` declarations left uncovered by Ruff's `PLW0603` |
+| `ENC204` | no `nonlocal` declarations |
 
-Both rules cover `def` and `async def`. At module level, `main`, pytest hooks
+The function rules cover `def` and `async def`. At module level, `main`, pytest hooks
 named `pytest_*` and fixtures decorated with `@pytest.fixture` or `@fixture`
 (with or without arguments) may stand alone. Their bodies are still checked.
+Python's symbol table distinguishes captures (including reads) from globals,
+shadowing parameters and default arguments. A nested function can break both
+`ENC201` and `ENC202`. Ruff handles direct global updates. `ENC203` also covers
+read-only declarations and indirect bindings such as loop targets.
 
 As in Qulice, which rejects plain JUnit assertions, a test asserts through a
 Hamcrest matcher, never through a plain `assert`; ruff's `S101` stays on in

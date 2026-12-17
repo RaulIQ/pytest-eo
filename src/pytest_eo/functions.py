@@ -7,6 +7,8 @@ from typing import final
 
 from typing_extensions import override
 
+from pytest_eo.declarations import Declarations
+
 _Problems = Iterator[tuple[int, int, str]]
 
 
@@ -16,17 +18,19 @@ class Functions(ast.NodeVisitor):
     """Definitions in the nearest module, class or function scope."""
 
     _scope: str
+    _owner: ast.AST
 
     @override
     def generic_visit(self, node: ast.AST) -> _Problems:
         """Keep the surrounding scope through control flow."""
+        yield from Declarations(self._owner).visit(node)
         for child in ast.iter_child_nodes(node):
             yield from self.visit(child)
 
     @override
     def visit_ClassDef(self, node: ast.ClassDef) -> _Problems:
         """Treat definitions in a class as methods."""
-        return Functions("class").generic_visit(node)
+        return Functions("class", node).generic_visit(node)
 
     @override
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> _Problems:
@@ -63,4 +67,4 @@ class Functions(ast.NodeVisitor):
                     "must belong to an object"
                 ),
             )
-        yield from Functions("function").generic_visit(node)
+        yield from Functions("function", node).generic_visit(node)

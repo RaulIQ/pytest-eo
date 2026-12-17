@@ -531,3 +531,58 @@ def test_reports_a_nested_coroutine_without_captures(
         contains_string("tidy/box.py:2:5: [flake8:ENC201]"),
         "a nested coroutine without captures doesnt fail the gate",
     )
+
+
+def findings(result: pytest.RunResult, *codes: str) -> tuple[str, ...]:
+    return tuple(
+        line.partition("box.py:")[2].partition("]")[0] + "]"
+        for line in result.stdout.lines
+        if not line.startswith("FAILED ")
+        and "box.py:" in line
+        and any(f":{code}]" in line for code in codes)
+    )
+
+
+def test_reports_captures_and_nonlocal_writes(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        "def main(step):\n"
+        "    total = 0\n"
+        "    def tick():\n"
+        "        nonlocal total\n"
+        "        total += 1\n"
+        "    return lambda: step\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        findings(result, "ENC201", "ENC202", "ENC204"),
+        equal_to(
+            (
+                "3:5: [flake8:ENC201]",
+                "3:5: [flake8:ENC202]",
+                "4:9: [flake8:ENC204]",
+                "6:12: [flake8:ENC202]",
+            )
+        ),
+        "closures and nonlocal writes arent reported",
+    )
+
+
+def test_reports_globals_that_ruff_misses_only_once(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        "def main():\n"
+        "    global step\n"
+        "    for step in range(3):\n"
+        "        pass\n"
+        "    global total\n"
+        "    total = 19\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        findings(result, "PLW0603", "ENC203"),
+        equal_to(("5:12: [ruff:PLW0603]", "2:5: [flake8:ENC203]")),
+        "global declarations arent divided between flake8 and ruff",
+    )

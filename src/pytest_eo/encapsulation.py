@@ -1,14 +1,17 @@
 """Encapsulation, which flake8 runs over every file of the project."""
 
 import ast
-from collections.abc import Iterator
+import symtable
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import PurePath
 from typing import final
 
 from typing_extensions import override
 
 from pytest_eo.capacity import Capacity
+from pytest_eo.closures import Closures
 from pytest_eo.extension import Extension
 from pytest_eo.functions import Functions
 
@@ -24,6 +27,7 @@ class Encapsulation(Extension):
 
     tree: ast.Module  # noqa: PEO301 - flake8 passes it by this very name
     filename: str  # noqa: PEO301 - flake8 passes it by this very name
+    lines: Sequence[str]  # noqa: PEO301 - flake8 supplies the source by name
 
     @override
     def run(self) -> Iterator[tuple[int, int, str, type[object]]]:
@@ -37,5 +41,11 @@ class Encapsulation(Extension):
             for pattern in ("test_*.py", "*_test.py", "conftest.py")
         ):
             return
-        for line, column, text in Functions("module").visit(self.tree):
+        for line, column, text in chain(
+            Functions("module", self.tree).visit(self.tree),
+            Closures(
+                symtable.symtable("".join(self.lines), self.filename, "exec"),
+                self.tree,
+            ).problems(),
+        ):
             yield line, column, text, Encapsulation
