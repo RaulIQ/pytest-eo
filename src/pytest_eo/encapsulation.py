@@ -10,10 +10,13 @@ from typing import final
 
 from typing_extensions import override
 
+from pytest_eo.annotation import Annotation
+from pytest_eo.arguments import Arguments
 from pytest_eo.capacity import Capacity
 from pytest_eo.closures import Closures
 from pytest_eo.extension import Extension
 from pytest_eo.functions import Functions
+from pytest_eo.returns import Returns
 
 
 @final
@@ -31,7 +34,7 @@ class Encapsulation(Extension):
 
     @override
     def run(self) -> Iterator[tuple[int, int, str, type[object]]]:
-        """Check class size everywhere and function ownership in production."""
+        """Check class size everywhere and object design in production."""
         for node in ast.walk(self.tree):
             for line, column, text in Capacity().visit(node):
                 yield line, column, text, Encapsulation
@@ -41,8 +44,15 @@ class Encapsulation(Extension):
             for pattern in ("test_*.py", "*_test.py", "conftest.py")
         ):
             return
+        nullable = Annotation(("None", "NoneType", "Optional"))
         for line, column, text in chain(
             Functions("module", self.tree).visit(self.tree),
+            (
+                problem
+                for rule in (Arguments(nullable), Returns(nullable))
+                for node in ast.walk(self.tree)
+                for problem in rule.visit(node)
+            ),
             Closures(
                 symtable.symtable("".join(self.lines), self.filename, "exec"),
                 self.tree,

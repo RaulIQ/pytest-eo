@@ -31,16 +31,21 @@ class Annotation(ast.NodeVisitor):
 
     @override
     def visit_Subscript(self, node: ast.Subscript) -> bool:
-        """Skip callable signatures, class objects and literal values."""
-        if ast.unparse(node.value).rpartition(".")[2] in {
+        """Distinguish literal values from type references."""
+        name = ast.unparse(node.value).rpartition(".")[2]
+        if name == "Literal":
+            return any(
+                ast.unparse(item) in self._names
+                for item in ast.walk(node.slice)
+            )
+        return name not in {
             "Callable",
-            "Literal",
+            "Generator",
+            "AsyncGenerator",
             "type",
             "Type",
             "ClassVar",
-        }:
-            return False
-        return bool(self.visit(node.value) or self.visit(node.slice))
+        } and bool(self.visit(node.value) or self.visit(node.slice))
 
     @override
     def visit_Constant(self, node: ast.Constant) -> bool:

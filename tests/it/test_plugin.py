@@ -617,3 +617,34 @@ def test_rejects_mutable_fields_and_queries_that_mutate(
         ),
         "mutable fields and a destructive query arent reported separately",
     )
+
+
+def test_rejects_none_in_arguments_and_results(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        "from typing import Optional\n"
+        "async def main(\n"
+        "    size: int | None,\n"
+        "    step: int = None,\n"
+        ") -> Optional[int]:\n"
+        "    send(None, tag=None)\n"
+        "    return None\n"
+        "def pytest_configure(config: object) -> None:\n"
+        "    return\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        findings(result, "ENC400", "ENC401"),
+        equal_to(
+            (
+                "3:11: [flake8:ENC400]",
+                "4:17: [flake8:ENC400]",
+                "5:6: [flake8:ENC401]",
+                "6:10: [flake8:ENC400]",
+                "6:20: [flake8:ENC400]",
+                "7:12: [flake8:ENC401]",
+            ),
+        ),
+        "None arguments and results arent reported at their expressions",
+    )

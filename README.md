@@ -72,6 +72,8 @@ The following rules apply to production modules. They skip paths under
 | `ENC204` | no `nonlocal` declarations |
 | `ENC300` | fields must not hold known mutable containers |
 | `ENC301` | a method that changes its own state must not return data |
+| `ENC400` | no `None` arguments, defaults or nullable parameter types |
+| `ENC401` | no explicit `None` results or nullable return types |
 
 The function rules cover `def` and `async def`. At module level, `main`, pytest hooks
 named `pytest_*` and fixtures decorated with `@pytest.fixture` or `@fixture`
@@ -92,6 +94,14 @@ container operations such as `append`, `update` and `pop`. It rejects
 object without changing the original. It does not distinguish execution
 paths. Review aliases, custom containers, side effects in other calls and
 method names by hand.
+
+`ENC400` checks positional and keyword arguments at the call site and in
+signatures. Both rules recognize `Optional[T]`, `Union[T, None]` and
+`T | None`, including quoted annotations. A command may declare `-> None`
+and use a bare `return`. An explicit `return None` fails. These checks do
+not trace values through variables, type aliases or other functions.
+A required third-party signature can use a reasoned one-line suppression,
+as in `EoItem.repr_failure` for pytest's `style=None` default.
 
 As in Qulice, which rejects plain JUnit assertions, a test asserts through a
 Hamcrest matcher, never through a plain `assert`; ruff's `S101` stays on in
