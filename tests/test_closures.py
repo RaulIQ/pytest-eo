@@ -1,17 +1,15 @@
 import ast
-import symtable
 
 import pytest
 from hamcrest import assert_that, empty, equal_to
 
 from pytest_eo.closures import Closures
+from pytest_eo.scopes import Scopes
 
 
 def problems(code: str) -> tuple[tuple[int, int, str], ...]:
     return tuple(
-        Closures(
-            symtable.symtable(code, "reed.py", "exec"), ast.parse(code)
-        ).problems(),
+        Closures(Scopes(code, "reed.py"), ast.parse(code)).problems(),
     )
 
 

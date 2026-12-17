@@ -2,7 +2,7 @@
 
 import ast
 from collections import defaultdict, deque
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from symtable import SymbolTable
 from typing import final
@@ -10,7 +10,6 @@ from typing import final
 from typing_extensions import override
 
 from pytest_eo.rule import Rule
-from pytest_eo.scopes import Scopes
 
 _Locations = Iterator[tuple[int, int, str]]
 
@@ -20,7 +19,7 @@ _Locations = Iterator[tuple[int, int, str]]
 class Closures(ast.NodeVisitor, Rule):
     """Free variables resolved by Python, paired with AST source positions."""
 
-    _table: SymbolTable
+    _scopes: Iterable[SymbolTable]
     _tree: ast.Module
 
     @override
@@ -29,7 +28,7 @@ class Closures(ast.NodeVisitor, Rule):
         positions: defaultdict[tuple[int, str], deque[int]] = defaultdict(deque)
         for line, column, name in self.visit(self._tree):
             positions[line, name].append(column)
-        for scope in Scopes(self._table):
+        for scope in self._scopes:
             key = scope.get_lineno(), scope.get_name()
             if not positions[key]:
                 continue

@@ -648,3 +648,42 @@ def test_rejects_none_in_arguments_and_results(
         ),
         "None arguments and results arent reported at their expressions",
     )
+
+
+def test_reports_nonlocal_even_when_the_name_is_unbound(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        "def main():\n    nonlocal missing\n    send(None)\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        findings(result, "ENC204", "ENC400"),
+        equal_to(("2:5: [flake8:ENC204]", "3:10: [flake8:ENC400]")),
+        "diagnostics arent preserved for an unbound nonlocal",
+    )
+
+
+def test_accepts_pytest_callbacks_and_a_lambda_without_captures(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        '"""A pytest plugin."""\n\n'
+        "import pytest\n\n\n"
+        "@pytest.fixture\n"
+        "def scores() -> tuple[int, ...]:\n"
+        '    """Provide some scores."""\n'
+        "    return (3, 5, 1)\n\n\n"
+        "def pytest_addoption(parser: pytest.Parser) -> None:\n"
+        '    """Register a switch."""\n'
+        '    parser.addoption("--tally", action="store_true")\n\n\n'
+        "def main() -> int:\n"
+        '    """Find the smallest score by magnitude."""\n'
+        "    return min((3, -5, 1), key=lambda score: score * score)\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        result.parseoutcomes(),
+        equal_to({"passed": 5}),
+        "valid callbacks and a lambda without captures dont pass every tool",
+    )

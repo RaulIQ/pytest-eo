@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from symtable import SymbolTable
+from symtable import SymbolTable, symtable
 from typing import final
 
 from typing_extensions import override
@@ -11,13 +11,20 @@ from typing_extensions import override
 @final
 @dataclass(frozen=True, slots=True)
 class Scopes(Iterable[SymbolTable]):
-    """All scopes beneath a symbol table in definition order."""
+    """Scopes in definition order when Python can resolve the names."""
 
-    _table: SymbolTable
+    _source: str
+    _filename: str
 
     @override
     def __iter__(self) -> Iterator[SymbolTable]:
-        """Include scopes nested inside classes and comprehensions."""
-        for child in self._table.get_children():
-            yield child
-            yield from Scopes(child)
+        """Leave invalid bindings to Ruff without losing AST diagnostics."""
+        try:
+            root = symtable(self._source, self._filename, "exec")
+        except SyntaxError:
+            return
+        pending = list(reversed(root.get_children()))
+        while pending:
+            scope = pending.pop()
+            yield scope
+            pending.extend(reversed(scope.get_children()))

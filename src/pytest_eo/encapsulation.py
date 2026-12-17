@@ -1,7 +1,6 @@
 """Encapsulation, which flake8 runs over every file of the project."""
 
 import ast
-import symtable
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import chain
@@ -17,6 +16,7 @@ from pytest_eo.closures import Closures
 from pytest_eo.extension import Extension
 from pytest_eo.functions import Functions
 from pytest_eo.returns import Returns
+from pytest_eo.scopes import Scopes
 
 
 @final
@@ -54,7 +54,7 @@ class Encapsulation(Extension):
                 for problem in rule.visit(node)
             ),
             Closures(
-                symtable.symtable("".join(self.lines), self.filename, "exec"),
+                Scopes("".join(self.lines), self.filename),
                 self.tree,
             ).problems(),
         ):
