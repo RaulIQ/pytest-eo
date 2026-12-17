@@ -3,12 +3,14 @@
 import ast
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import PurePath
 from typing import final
 
 from typing_extensions import override
 
 from pytest_eo.capacity import Capacity
 from pytest_eo.extension import Extension
+from pytest_eo.functions import Functions
 
 
 @final
@@ -21,10 +23,19 @@ class Encapsulation(Extension):
     """
 
     tree: ast.Module  # noqa: PEO301 - flake8 passes it by this very name
+    filename: str  # noqa: PEO301 - flake8 passes it by this very name
 
     @override
     def run(self) -> Iterator[tuple[int, int, str, type[object]]]:
-        """Report every class that holds no attributes or more than four."""
+        """Check class size everywhere and function ownership in production."""
         for node in ast.walk(self.tree):
             for line, column, text in Capacity().visit(node):
                 yield line, column, text, Encapsulation
+        path = PurePath(self.filename)
+        if "tests" in path.parts or any(
+            path.match(pattern)
+            for pattern in ("test_*.py", "*_test.py", "conftest.py")
+        ):
+            return
+        for line, column, text in Functions("module").visit(self.tree):
+            yield line, column, text, Encapsulation

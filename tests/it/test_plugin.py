@@ -26,7 +26,7 @@ def test_passes_every_tool_on_tidy_code(pytester: pytest.Pytester) -> None:
         '"""A tidy package."""\n'
         "\n"
         "\n"
-        "def double(number: int) -> int:\n"
+        "def main(number: int) -> int:\n"
         '    """Return twice the number."""\n'
         "    return number * 2\n",
     ).runpytest_subprocess("--eo")
@@ -496,4 +496,38 @@ def test_reports_a_file_that_isnt_utf8(pytester: pytest.Pytester) -> None:
         pytester.runpytest_subprocess("--eo").stdout.str(),
         contains_string("'utf-8' codec can't decode byte 0xe9"),
         "a file that isnt utf-8 doesnt fail the suppression check loudly",
+    )
+
+
+def test_reports_a_module_function_at_its_definition(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        '"""Coordinate transformations."""\n\n\n'
+        "def forward(offset: float, point: float) -> float:\n"
+        '    """Translate a position along one axis."""\n'
+        "    return offset + point\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        result.stdout.str(),
+        contains_string(
+            'tidy/box.py:4:1: [flake8:ENC200] module-level function "forward" '
+            "must belong to an object",
+        ),
+        "a module function isnt reported at its definition",
+    )
+
+
+def test_reports_a_nested_coroutine_without_captures(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        "def main():\n    async def pulse():\n        return 17\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        result.stdout.str(),
+        contains_string("tidy/box.py:2:5: [flake8:ENC201]"),
+        "a nested coroutine without captures doesnt fail the gate",
     )

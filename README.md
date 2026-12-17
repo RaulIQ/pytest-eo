@@ -5,7 +5,8 @@
 `pytest --eo` is a strict quality gate in the spirit of
 [Qulice](https://github.com/yegor256/qulice), built from ready-made tools.
 The plugin runs the tools, reads their reports, and shows each tool as a
-separate test; its own rules cover only tests and suppressions.
+separate test. The package adds its own checks for production code, tests
+and suppressions.
 
 | Test              | Tool                                           |
 |-------------------|------------------------------------------------|
@@ -58,6 +59,18 @@ More rules of its own cover every file, tests or not:
 | `BOD100` | a function body holds no blank lines, except around a nested `def` or `class` |
 | `BOD200` | a function body holds no comments, except suppressions |
 | `NST100` | an expression nests at most `max-call-depth` calls inside each other, 6 by default |
+
+The following rules apply to production modules. They skip paths under
+`tests/`, files named `test_*.py` or `*_test.py`, and `conftest.py`.
+
+| Code     | Rule                                                     |
+|----------|----------------------------------------------------------|
+| `ENC200` | module-level functions must belong to an object |
+| `ENC201` | no nested function definitions, even without captures |
+
+Both rules cover `def` and `async def`. At module level, `main`, pytest hooks
+named `pytest_*` and fixtures decorated with `@pytest.fixture` or `@fixture`
+(with or without arguments) may stand alone. Their bodies are still checked.
 
 As in Qulice, which rejects plain JUnit assertions, a test asserts through a
 Hamcrest matcher, never through a plain `assert`; ruff's `S101` stays on in
