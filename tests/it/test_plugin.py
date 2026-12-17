@@ -586,3 +586,34 @@ def test_reports_globals_that_ruff_misses_only_once(
         equal_to(("5:12: [ruff:PLW0603]", "2:5: [flake8:ENC203]")),
         "global declarations arent divided between flake8 and ruff",
     )
+
+
+def test_rejects_mutable_fields_and_queries_that_mutate(
+    pytester: pytest.Pytester,
+) -> None:
+    result = project(
+        pytester,
+        "from dataclasses import dataclass\n\n"
+        "@dataclass(frozen=True)\n"
+        "class Pile:\n"
+        "    _items: list[int]\n"
+        "    _pairs: tuple[int, dict[str, int]]\n"
+        "    _fixed: tuple[int, ...]\n"
+        "    def take(self):\n"
+        "        return self._items.pop()\n"
+        "    def more(self):\n"
+        "        return Pile([1], self._pairs, self._fixed + (7,))\n"
+        "    def clear(self) -> None:\n"
+        "        self._items.clear()\n",
+    ).runpytest_subprocess("--eo")
+    assert_that(
+        findings(result, "ENC300", "ENC301"),
+        equal_to(
+            (
+                "5:5: [flake8:ENC300]",
+                "6:5: [flake8:ENC300]",
+                "8:5: [flake8:ENC301]",
+            ),
+        ),
+        "mutable fields and a destructive query arent reported separately",
+    )

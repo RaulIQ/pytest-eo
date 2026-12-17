@@ -70,6 +70,8 @@ The following rules apply to production modules. They skip paths under
 | `ENC202` | no functions or lambdas that capture an enclosing function's locals |
 | `ENC203` | no `global` declarations left uncovered by Ruff's `PLW0603` |
 | `ENC204` | no `nonlocal` declarations |
+| `ENC300` | fields must not hold known mutable containers |
+| `ENC301` | a method that changes its own state must not return data |
 
 The function rules cover `def` and `async def`. At module level, `main`, pytest hooks
 named `pytest_*` and fixtures decorated with `@pytest.fixture` or `@fixture`
@@ -78,6 +80,18 @@ Python's symbol table distinguishes captures (including reads) from globals,
 shadowing parameters and default arguments. A nested function can break both
 `ENC201` and `ENC202`. Ruff handles direct global updates. `ENC203` also covers
 read-only declarations and indirect bindings such as loop targets.
+
+A frozen dataclass can still hold a mutable value. `ENC300` checks field
+annotations, direct initializers and constructor assignments for `list`,
+`dict`, `set` and `deque`, including nested types and tuple elements.
+For example, `tuple[int, ...]` passes and `tuple[int, list[str]]` fails.
+
+`ENC301` checks the whole method for writes to the receiver and common
+container operations such as `append`, `update` and `pop`. It rejects
+`return self._items.pop()` and allows a query that builds a new immutable
+object without changing the original. It does not distinguish execution
+paths. Review aliases, custom containers, side effects in other calls and
+method names by hand.
 
 As in Qulice, which rejects plain JUnit assertions, a test asserts through a
 Hamcrest matcher, never through a plain `assert`; ruff's `S101` stays on in

@@ -8,6 +8,8 @@ from typing import final
 from typing_extensions import override
 
 from pytest_eo.declarations import Declarations
+from pytest_eo.effects import Effects
+from pytest_eo.state import State
 
 _Problems = Iterator[tuple[int, int, str]]
 
@@ -30,7 +32,9 @@ class Functions(ast.NodeVisitor):
     @override
     def visit_ClassDef(self, node: ast.ClassDef) -> _Problems:
         """Treat definitions in a class as methods."""
-        return Functions("class", node).generic_visit(node)
+        for item in node.body:
+            yield from State("class", ()).visit(item)
+        yield from Functions("class", node).generic_visit(node)
 
     @override
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> _Problems:
@@ -66,5 +70,16 @@ class Functions(ast.NodeVisitor):
                     f'ENC200 module-level function "{node.name}" '
                     "must belong to an object"
                 ),
+            )
+        elif self._scope == "class" and {
+            effect
+            for receiver in (*node.args.posonlyargs, *node.args.args)[:1]
+            for item in node.body
+            for effect in Effects(receiver.arg).visit(item)
+        } == {"data", "change"}:
+            yield (
+                node.lineno,
+                node.col_offset,
+                "ENC301 method must not change its state and return data",
             )
         yield from Functions("function", node).generic_visit(node)
