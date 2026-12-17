@@ -533,20 +533,19 @@ def test_reports_a_nested_coroutine_without_captures(
     )
 
 
-def findings(result: pytest.RunResult, *codes: str) -> tuple[str, ...]:
+def findings(gate: pytest.Pytester, *codes: str) -> tuple[str, ...]:
+    result = gate.runpytest_subprocess("--eo", "-rN")
     return tuple(
         line.partition("box.py:")[2].partition("]")[0] + "]"
         for line in result.stdout.lines
-        if not line.startswith("FAILED ")
-        and "box.py:" in line
-        and any(f":{code}]" in line for code in codes)
+        if "box.py:" in line and any(f":{code}]" in line for code in codes)
     )
 
 
 def test_reports_captures_and_nonlocal_writes(
     pytester: pytest.Pytester,
 ) -> None:
-    result = project(
+    gate = project(
         pytester,
         "def main(step):\n"
         "    total = 0\n"
@@ -554,9 +553,9 @@ def test_reports_captures_and_nonlocal_writes(
         "        nonlocal total\n"
         "        total += 1\n"
         "    return lambda: step\n",
-    ).runpytest_subprocess("--eo")
+    )
     assert_that(
-        findings(result, "ENC201", "ENC202", "ENC204"),
+        findings(gate, "ENC201", "ENC202", "ENC204"),
         equal_to(
             (
                 "3:5: [flake8:ENC201]",
@@ -572,7 +571,7 @@ def test_reports_captures_and_nonlocal_writes(
 def test_reports_globals_that_ruff_misses_only_once(
     pytester: pytest.Pytester,
 ) -> None:
-    result = project(
+    gate = project(
         pytester,
         "def main():\n"
         "    global step\n"
@@ -580,9 +579,9 @@ def test_reports_globals_that_ruff_misses_only_once(
         "        pass\n"
         "    global total\n"
         "    total = 19\n",
-    ).runpytest_subprocess("--eo")
+    )
     assert_that(
-        findings(result, "PLW0603", "ENC203"),
+        findings(gate, "PLW0603", "ENC203"),
         equal_to(("5:12: [ruff:PLW0603]", "2:5: [flake8:ENC203]")),
         "global declarations arent divided between flake8 and ruff",
     )
@@ -591,7 +590,7 @@ def test_reports_globals_that_ruff_misses_only_once(
 def test_rejects_mutable_fields_and_queries_that_mutate(
     pytester: pytest.Pytester,
 ) -> None:
-    result = project(
+    gate = project(
         pytester,
         "from dataclasses import dataclass\n\n"
         "@dataclass(frozen=True)\n"
@@ -605,9 +604,9 @@ def test_rejects_mutable_fields_and_queries_that_mutate(
         "        return Pile([1], self._pairs, self._fixed + (7,))\n"
         "    def clear(self) -> None:\n"
         "        self._items.clear()\n",
-    ).runpytest_subprocess("--eo")
+    )
     assert_that(
-        findings(result, "ENC300", "ENC301"),
+        findings(gate, "ENC300", "ENC301"),
         equal_to(
             (
                 "5:5: [flake8:ENC300]",
@@ -622,7 +621,7 @@ def test_rejects_mutable_fields_and_queries_that_mutate(
 def test_rejects_none_in_arguments_and_results(
     pytester: pytest.Pytester,
 ) -> None:
-    result = project(
+    gate = project(
         pytester,
         "from typing import Optional\n"
         "async def main(\n"
@@ -633,9 +632,9 @@ def test_rejects_none_in_arguments_and_results(
         "    return None\n"
         "def pytest_configure(config: object) -> None:\n"
         "    return\n",
-    ).runpytest_subprocess("--eo")
+    )
     assert_that(
-        findings(result, "ENC400", "ENC401"),
+        findings(gate, "ENC400", "ENC401"),
         equal_to(
             (
                 "3:11: [flake8:ENC400]",
@@ -653,12 +652,12 @@ def test_rejects_none_in_arguments_and_results(
 def test_reports_nonlocal_even_when_the_name_is_unbound(
     pytester: pytest.Pytester,
 ) -> None:
-    result = project(
+    gate = project(
         pytester,
         "def main():\n    nonlocal missing\n    send(None)\n",
-    ).runpytest_subprocess("--eo")
+    )
     assert_that(
-        findings(result, "ENC204", "ENC400"),
+        findings(gate, "ENC204", "ENC400"),
         equal_to(("2:5: [flake8:ENC204]", "3:10: [flake8:ENC400]")),
         "diagnostics arent preserved for an unbound nonlocal",
     )
